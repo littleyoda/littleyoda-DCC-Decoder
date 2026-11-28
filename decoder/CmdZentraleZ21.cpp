@@ -36,7 +36,7 @@ int CmdZentraleZ21::loop() {
 		}
 		currentDestPort = 0;
 	}
-	if ((timeout > 0) && Utils::timeDiff(timeout, emergencyStopTimeout)) {
+	if ((emergencyStopTimeout > 0) && (timeout > 0) && Utils::timeDiff(timeout, emergencyStopTimeout)) {
 		Logger::getInstance()->addToLog(LogLevel::WARNING, "Z21 Zentrale Timeout");
 		cnt->emergencyStop(Consts::SOURCE_Z21SERVER, true);
 		timeout = 0;
