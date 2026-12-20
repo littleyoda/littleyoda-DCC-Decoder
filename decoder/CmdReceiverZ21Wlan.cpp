@@ -237,11 +237,12 @@ CmdReceiverZ21Wlan::~CmdReceiverZ21Wlan() {
 void CmdReceiverZ21Wlan::resetTimeout() {
 	if (timeout == 0) {
 		Logger::log(LogLevel::INFO, "Message after Timeout from Z21 received!");
+		sendXGetStatus();   // nach Timeout einmal Zentralenstatus neu holen
 	}
 	if (timeout == 1) {
 		Logger::log(LogLevel::INFO, "First Command from Z21 received!");
+		sendXGetStatus();
 	}
-	sendXGetStatus();
 	timeout = millis();
 }
 
