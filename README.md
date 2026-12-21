@@ -17,6 +17,8 @@ Die folgenden Dekoder nutzen diese Software:
 
 Wer sich das Kompilieren nicht antun möchte, kann sich die fertigen bin-Dateien [herunterladen](https://github.com/littleyoda/littleyoda-DCC-Decoder/releases)
 
+Webseite zum Flashen: https://littleyoda.github.io/littleyoda-DCC-Decoder-DOC/Flash/
+
 ## Beschreibung
 
 Mit diesem Decoder möchte ich eine möglichst flexible Platform nutzen.
