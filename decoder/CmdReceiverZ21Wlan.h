@@ -40,6 +40,8 @@ private:
 	IPAddress* z21Server;
 	void doReceive();
 	void resetTimeout();
+	bool isIdle();
+	void sendHousekeepingRequest();
 
 //	void sendLanGetSerialNumber();
 //	void sendCfg16Request();
@@ -49,10 +51,26 @@ private:
 
 	long int lastTime = 0;
 	static const unsigned int emergencyStopTimeout = 1000;
+
+	// Abfragetakt im Fahrbetrieb (wie bisher)
 	static const unsigned int cmdSendTime = 100;
+	// Abfragetakt im Stand: Es werden nur Loks abgefragt und keine faehrt.
+	// Dann ist der Wachhund (emergencyStopTimeout) nicht noetig und es wird
+	// deutlich seltener gefragt.
+	static const unsigned int idleSendTime = 500;
+	// Die Broadcast-Flags liegen nur im RAM der Zentrale (Neustart der Zentrale!)
+	// und werden deshalb regelmaessig erneuert ...
+	static const unsigned int broadcastRefreshTime = 10000;
+	// ... und die Einstellungen der Zentrale (Weichen-Offset) gelegentlich neu gelesen.
+	static const unsigned int cfgRefreshTime = 60000;
+	// Solange die Firmware-Version unbekannt ist, wird sie alle 5 s neu angefragt.
+	static const unsigned int firmwareRetryTime = 5000;
+	unsigned long nextBroadcast = 0;
+	unsigned long nextCfg = 0;
+	unsigned long nextFirmware = 0;
+	bool idle = false;
 	const int firstLoopStatus = -1;
 	int loopStatus = firstLoopStatus;
-	int subloopstatus = 0;
 };
 
 #endif /* CMDRECEIVERZ21WLAN_H_ */
