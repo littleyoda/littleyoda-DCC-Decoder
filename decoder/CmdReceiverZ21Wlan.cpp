@@ -28,8 +28,68 @@ CmdReceiverZ21Wlan::CmdReceiverZ21Wlan(Controller* c, String ip) :
 	Logger::getInstance()->addToLog(LogLevel::INFO, "Using " + String(z21Server->toString()) + " as Z21 Adress");
 }
 
+/**
+ * Stand = Der Decoder fragt nur Loks ab (keine Weichen/Sensoren) und keine
+ * dieser Loks faehrt. Dann kann nichts passieren, wenn die Zentrale nicht
+ * antwortet: Der Wachhund und der schnelle Abfragetakt werden nicht gebraucht.
+ * In allen anderen Faellen (Weichen/Sensoren in der Request-Liste, Liste
+ * unbekannt oder leer) bleibt das Verhalten wie bisher.
+ */
+bool CmdReceiverZ21Wlan::isIdle() {
+	if (requestList == NULL || requestList->size() == 0) {
+		return false;
+	}
+	Controller::Items* items = controller->getLocData();
+	for (int i = 0; i < requestList->size(); i++) {
+		INotify::requestInfo* ri = requestList->get(i);
+		if (ri->art != INotify::requestInfo::LOCO) {
+			return false;
+		}
+		// Kein getLocData(id): das wuerde fuer unbekannte Loks einen Eintrag anlegen
+		Controller::Items::iterator it = items->find(ri->id);
+		if (it != items->end() && it->second->speed > Consts::SPEED_STOP) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Ein Request aus dem Wartungs-Slot des Schedulers. Pro Slot wird genau ein
+ * Paket gesendet; was gerade nicht faellig ist, wird durch einen
+ * Status-Request ersetzt (der gleichzeitig als Lebenszeichen dient).
+ */
+void CmdReceiverZ21Wlan::sendHousekeepingRequest() {
+	unsigned long now = millis();
+	if ((long) (now - nextBroadcast) >= 0) {
+		nextBroadcast = now + broadcastRefreshTime;
+		enableBroadcasts();
+	} else if (firmwareVersion == 0 && (long) (now - nextFirmware) >= 0) {
+		nextFirmware = now + firmwareRetryTime;
+		sendFrimwareVersionRequest();
+	} else if ((long) (now - nextCfg) >= 0) {
+		nextCfg = now + cfgRefreshTime;
+		sendCfg12Request();
+	} else {
+		sendXGetStatus();
+	}
+}
+
 int CmdReceiverZ21Wlan::loop() {
-	if ((timeout > 1) && Utils::timeDiff(timeout, emergencyStopTimeout)) {
+	// Stand oder Fahrbetrieb?
+	bool nowIdle = isIdle();
+	if (idle && !nowIdle) {
+		// Eine Lok setzt sich in Bewegung: Wachhund frisch starten und sofort
+		// im schnellen Takt abfragen
+		if (timeout > 1) {
+			timeout = millis();
+		}
+		lastTime = 0;
+	}
+	idle = nowIdle;
+
+	// Wachhund nur im Fahrbetrieb
+	if (!idle && (timeout > 1) && Utils::timeDiff(timeout, emergencyStopTimeout)) {
 		Logger::getInstance()->addToLog(LogLevel::WARNING, "Z21 wlan Timeout");
 		lastZ21Status = 255;
 		z21EmergencyStop = true;
@@ -45,6 +105,8 @@ int CmdReceiverZ21Wlan::loop() {
 		udp->begin(localPort);
 		udpSetup = true;
 		enableBroadcasts();
+		nextBroadcast = millis() + broadcastRefreshTime;
+		nextFirmware = nextCfg = millis();
 	}
 
 	// Check for UDP
@@ -57,19 +119,10 @@ int CmdReceiverZ21Wlan::loop() {
 
 
 	// Scheduler for Requests
-	if (Utils::timeDiff(lastTime, cmdSendTime)) {
+	if (Utils::timeDiff(lastTime, idle ? idleSendTime : cmdSendTime)) {
 		lastTime = millis();
 		if (loopStatus == -1) {
-			switch (subloopstatus) {
-				case 0: sendFrimwareVersionRequest(); break;
-				case 1: sendXGetStatus(); break;
-				case 2: enableBroadcasts(); break;
-				case 3: sendCfg12Request(); break;
-			}
-			subloopstatus++;
-			if (subloopstatus > 3) {
-				subloopstatus = 0;
-			}
+			sendHousekeepingRequest();
 		} else {
 			INotify::requestInfo* ri = requestList->get(loopStatus);
 			if (ri->art == INotify::requestInfo::LOCO) {
